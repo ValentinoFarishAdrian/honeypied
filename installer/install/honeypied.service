@@ -1,0 +1,16 @@
+[Unit]
+Description=HoneyPied Dynamic Honeynet
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+
+[Service]
+Restart=on-failure
+RestartSec=10
+Type=oneshot
+TimeoutSec=infinity
+RemainAfterExit=yes
+ExecStart=/bin/bash {{ honeypied_dir }}/honeypied-orchestrate.sh start
+ExecStop=/bin/bash {{ honeypied_dir }}/honeypied-orchestrate.sh stop
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+hdbscan==0.8.40
+python-libnmap==0.7.3
+ruamel.yaml==0.17.21
+Flask==3.0.2
+psutil==5.9.8
+python-dotenv==1.0.1
+numpy>=1.21

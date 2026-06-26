@@ -1,0 +1,317 @@
+---
+####################
+# HoneyPied Removal #
+####################
+
+#####################################################################
+# HoneyPied - Abort if run as tpot, root or on unsupported distribution #
+#####################################################################
+
+- name: HoneyPied - Abort if run as tpot, root or on unsupported distribution
+  hosts: all
+  gather_facts: true
+  become: false
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Check if running as root (All)
+      assert:
+        that: ansible_user_id != 'root'
+        fail_msg: "HoneyPied uninstall playbook should not be run as root."
+        success_msg: "Running as user: {{ ansible_user_id }}."
+
+    - name: Check if running as tpot (All)
+      assert:
+        that: ansible_user_id != 'tpot'
+        fail_msg: "Reserved username `tpot` detected."
+        success_msg: "Running as user: {{ ansible_user_id }}."
+
+    - name: Check if supported distribution (All)
+      assert:
+        that: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+        fail_msg: "HoneyPied uninstall is not supported on this platform: {{ ansible_distribution }}."
+        success_msg: "HoneyPied will now be removed from {{ ansible_distribution }}."
+
+#######################################
+# HoneyPied - Remove cron jobs and service #
+#######################################
+
+- name: HoneyPied - Remove cron jobs and service
+  hosts: all
+  gather_facts: true
+  become: true
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Remove HoneyPied weekly reboot cron (All)
+      cron:
+        name: "HoneyPied Weekly Reboot"
+        user: root
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Stop HoneyPied service (All)
+      service:
+        name: honeypied.service
+        state: stopped
+        enabled: false
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Remove honeypied.service file (All)
+      file:
+        path: /etc/systemd/system/honeypied.service
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Daemon reload after service removal (All)
+      systemd:
+        daemon_reload: yes
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+##################################################
+# HoneyPied - Stop Docker stack and cleanup      #
+##################################################
+
+- name: HoneyPied - Stop Docker stack and cleanup
+  hosts: all
+  gather_facts: true
+  become: false
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Stop Docker stack if running (All)
+      shell: |
+        if [ -f "{{ honeypied_dir }}/honeypied-run.yaml" ]; then
+          docker compose \
+            --project-directory {{ honeypied_dir }} \
+            --env-file {{ honeypied_dir }}/.env \
+            --env-file {{ honeypied_dir }}/honeypied.env \
+            -f {{ honeypied_dir }}/honeypied-run.yaml \
+            down --remove-orphans 2>/dev/null || true
+        fi
+      args:
+        executable: /bin/bash
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Kill Python background services (All)
+      shell: |
+        for svc in resource_monitoring.py state_aggregator.py rl_controller.py; do
+          pkill -SIGTERM -f "$svc" 2>/dev/null || true
+          sleep 1
+          pkill -SIGKILL -f "$svc" 2>/dev/null || true
+        done
+      args:
+        executable: /bin/bash
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Prune Docker containers and networks (All)
+      become: true
+      shell: |
+        docker container prune -f 2>/dev/null || true
+        docker network prune -f 2>/dev/null || true
+      args:
+        executable: /bin/bash
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+##################################################
+# HoneyPied - Remove /opt/honeypied and venv     #
+##################################################
+
+- name: HoneyPied - Remove /opt/honeypied
+  hosts: all
+  gather_facts: true
+  become: true
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Remove /opt/honeypied directory (All)
+      file:
+        path: /opt/honeypied
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+##################################################
+# HoneyPied - Revert sysctl settings             #
+##################################################
+
+- name: HoneyPied - Revert sysctl settings
+  hosts: all
+  gather_facts: true
+  become: true
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Remove vm.max_map_count from sysctl.conf (All)
+      lineinfile:
+        path: /etc/sysctl.conf
+        line: "vm.max_map_count=262144"
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Remove vm.overcommit_memory from sysctl.conf (All)
+      lineinfile:
+        path: /etc/sysctl.conf
+        line: "vm.overcommit_memory=1"
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Apply sysctl changes (All)
+      command: sysctl -p
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Remove macvlan module conf (All)
+      file:
+        path: /etc/modules-load.d/macvlan.conf
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+##################################################
+# HoneyPied - Revert SSH port                    #
+##################################################
+
+- name: HoneyPied - Revert SSH port to 22
+  hosts: all
+  gather_facts: true
+  become: true
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Remove HoneyPied SSH port entry (All)
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        line: "Port 64295"
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Uncomment original SSH port lines (All)
+      ansible.builtin.replace:
+        path: /etc/ssh/sshd_config
+        regexp: '^# (Port (?!64295$)[0-9]+)'
+        replace: '\1'
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+      ignore_errors: true
+
+    - name: Remove openSUSE SSH port conf (openSUSE Tumbleweed)
+      file:
+        path: /etc/ssh/sshd_config.d/port.conf
+        state: absent
+      when: ansible_distribution in ["openSUSE Tumbleweed"]
+
+    - name: Restart SSH (All)
+      service:
+        name: "{{ 'ssh' if ansible_distribution in ['Ubuntu'] else 'sshd' }}"
+        state: restarted
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+##################################################
+# HoneyPied - Remove .bashrc block               #
+##################################################
+
+- name: HoneyPied - Remove .bashrc block
+  hosts: all
+  gather_facts: true
+  become: false
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Remove Ansible managed block from .bashrc (All)
+      blockinfile:
+        path: ~/.bashrc
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        state: absent
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+##################################################
+# HoneyPied - Remove tpot user and group         #
+##################################################
+
+- name: HoneyPied - Remove tpot user and group
+  hosts: all
+  gather_facts: true
+  become: true
+  tags:
+    - "AlmaLinux"
+    - "Debian"
+    - "Fedora"
+    - "openSUSE Tumbleweed"
+    - "Raspbian"
+    - "RedHat"
+    - "Rocky"
+    - "Ubuntu"
+
+  tasks:
+    - name: Remove tpot user (All)
+      user:
+        name: tpot
+        state: absent
+        remove: yes
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]
+
+    - name: Remove tpot group (All)
+      group:
+        name: tpot
+        state: absent
+      ignore_errors: true
+      when: ansible_distribution in ["AlmaLinux", "Debian", "Fedora", "openSUSE Tumbleweed", "Raspbian", "RedHat", "Rocky", "Ubuntu"]

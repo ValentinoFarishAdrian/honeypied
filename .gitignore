@@ -1,9 +1,7 @@
-# Ignore data folder
-data/
-_data/
-data_backup/
-**/.DS_Store
-.idea
-install_tpot.log
+honeypied-run.yaml
 .env
-AGENTS.md
+data/
+!data/.gitkeep
+__pycache__/
+*.pyc
+*.log
